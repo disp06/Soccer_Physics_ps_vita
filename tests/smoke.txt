@@ -1,0 +1,24 @@
+shot 1 screenshots/menu.png
+1.2 cross
+1.35 none
+2.2 uptri
+2.4 none
+3.1 uptri
+3.3 none
+4 uptri
+4.2 none
+5.0 uptri
+5.3 none
+6.0 uptri
+6.25 none
+log 7
+shot 7 screenshots/match.png
+8 start
+8.1 none
+log 8.5
+9 start
+9.1 none
+11 select
+11.1 none
+log 12
+end 13

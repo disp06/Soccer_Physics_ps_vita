@@ -2,6 +2,17 @@
 
 Native C++ port of Otto-Ville Ojala's Soccer Physics. The Vita build uses Box2D for physics, vita2d for graphics and a software mixer for music and sound effects.
 
+## Install 1.01
+
+[Download SoccerPhysics-1.01.vpk](https://github.com/disp06/Soccer_Physics_ps_vita/releases/download/v1.01/SoccerPhysics-1.01.vpk) and install with VitaShell. The game runs offline and includes all runtime data. Install directly over version 1.00 (SOCP00001). The old external data folder is ignored.
+
+[Release history](CHANGELOG.md)
+
+![Main menu](screenshots/menu.png)
+![Match](screenshots/match.png)
+
+The screenshots come from the desktop test harness. The PS Vita build has been cross-compiled and package-checked. Physical console testing is pending.
+
 ## Controls
 
 | Action | Control |

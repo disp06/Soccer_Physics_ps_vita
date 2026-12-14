@@ -1,0 +1,9 @@
+/build_*/
+/third/
+/sp_desktop
+/*.vpk
+/*.elf
+/*.velf
+/eboot.bin
+/param.sfo
+__pycache__/
