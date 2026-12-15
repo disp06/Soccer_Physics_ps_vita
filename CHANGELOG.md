@@ -1,5 +1,12 @@
 # Soccer Physics for PS Vita
 
+## 1.02 — Test build
+
+- Reduced in-flight drag by 45% and increased beach ball restitution from 0.60 to 0.80.
+- Applied player grip and rebound per contact before the physics solver runs. A player touch no longer cancels the next ground bounce.
+- Added Nightmare after Godlike with predictive interception, stronger kick motors, assisted balance and goalkeeper recovery.
+- Save the results of three timing strategies locally after goals in Nightmare single-player games. Added a desktop replay for testing.
+
 ## 1.01 — Single-file installation
 
 - Bundled all 32 runtime files, including the scene, collision layers, sprites, font, music and sound effects, in the VPK.

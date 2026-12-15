@@ -1,0 +1,17 @@
+0.1 square
+0.2 none
+0.3 square
+0.4 none
+0.6 left
+0.7 none
+1 cross
+1.2 none
+2 up
+2.2 none
+4 up
+4.2 none
+6 up
+6.2 none
+log 7
+log 30
+end 31

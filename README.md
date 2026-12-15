@@ -2,7 +2,15 @@
 
 Native C++ port of Otto-Ville Ojala's Soccer Physics. The Vita build uses Box2D for physics, vita2d for graphics and a software mixer for music and sound effects.
 
-## Install 1.01
+## 1.02 test build
+
+Press Square twice from Normal to select Nightmare, then choose 1 Player. The third press returns to Normal. Up controls the red team.
+
+Nightmare predicts the ball's path, steers the striker into position and brings the keeper back toward goal. It has stronger kicks and assisted balance. After each goal, it rewards or penalizes the current prediction window and occasionally tries a different one. This small offline learner can adapt across matches. Results depend on the opponent.
+
+To reset learning, close the game and delete only `ux0:data/SOCP00001-ai.bin`. The desktop harness uses `SOCP00001-ai.bin` in the working directory. Run `./sp_desktop soccerphydata tests/nightmare.txt 1` twice to exercise saving and reloading.
+
+## Install stable version 1.01
 
 [Download SoccerPhysics-1.01.vpk](https://github.com/disp06/Soccer_Physics_ps_vita/releases/download/v1.01/SoccerPhysics-1.01.vpk) and install with VitaShell. The game runs offline and includes all runtime data. Install directly over version 1.00 (SOCP00001). The old external data folder is ignored.
 

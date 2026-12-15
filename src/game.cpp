@@ -470,7 +470,7 @@ struct BallState {
     int root = -1, phys = -1, graphic = -1; bool kinematic = true;
     bool touchingP1 = false, touchingP2 = false, grounded = false, isAmerican = false;
     float alwaysMove = 0.5f, constantSpeed = 0.1f;
-    float normalFric = 0, normalBounce = 0.98f;
+
     int ready = -1, info = -1, modeFTF = -1, modeEndless = -1, oob = -1, spawn1 = -1, spawn2 = -1;
 } g_ball;
 
@@ -576,11 +576,11 @@ static void playerStart(Player &pl, int root) {
         else { PS("P2Ready", 0); PS("P2PReady", 0); PS("P2GReady", 0); }
     }
     if (pl.isAI && P("P1Ready") == 0) PS("P1Ready", 1);
-    if (pl.isAI && P("AIGod") == 1) { pl.jumpPower1 *= GP(6, 1.2f); pl.jumpPower2 *= GP(6, 1.2f); }
+    if (pl.isAI && P("AIGod") >= 1) { pl.jumpPower1 *= GP(6, 1.2f); pl.jumpPower2 *= GP(6, 1.2f); }
 }
 static void playerPostPhysics(Player &pl) {
     if (b2RevoluteJoint *j = hingeOf(pl.legKick)) {
-        if (pl.isAI && P("AIGod") == 1) j->SetMaxMotorTorque(j->GetMaxMotorTorque() * 1.6f);
+        if (pl.isAI && P("AIGod") >= 1) j->SetMaxMotorTorque(j->GetMaxMotorTorque() * (P("AIGod") == 2 ? 2.2f : 1.6f));
         pl.legKickMaxTorque = j->GetMaxMotorTorque();
     }
     float num = rndRange(2, 3); if (rnd() < 0.5f) num = -num;
@@ -653,7 +653,10 @@ static void ballStart() {
     else if (P("Ball") == 1) { b.phys = am; b.isAmerican = true; setActive(eu, false); setActive(be, false); }
     else { b.phys = eu; setActive(am, false); setActive(be, false); }
     N[b.phys].rb.kinematic = true; b.kinematic = true;
-    if (!N[b.phys].cols.empty()) { b.normalFric = N[b.phys].cols[0].fric; b.normalBounce = N[b.phys].cols[0].bounce; }
+    // Keep the different ball weights and shapes, with less speed lost in flight.
+    N[b.phys].rb.ldrag *= 0.55f;
+    if (P("Ball") == 2)
+        for (auto &col : N[b.phys].cols) col.bounce = 0.80f;
     b.graphic = find("BallGraphic", b.phys);
     setActive(b.graphic, false);
     b.ready = findPath("GUICamera/Ready"); b.info = findPath("GUICamera/Info");
@@ -706,13 +709,50 @@ static void ballFixedUpdate() {
         ballSpawn(); PS("JustStarted", 0); setActive(b.ready, false);
     }
 }
-static void setBallMaterial(float fric, float bounce) {
-    for (auto *f : N[g_ball.phys].fixtures) {
-        f->SetFriction(fric); f->SetRestitution(bounce);
+// Apply grip to this impact only. Mutating the fixture after Step used to
+// leave the next ground contact with the player's zero restitution.
+static struct BallContacts : b2ContactListener {
+    void PreSolve(b2Contact *c, const b2Manifold *) override {
+        int a = g_nodeOfFixture(c->GetFixtureA()), b = g_nodeOfFixture(c->GetFixtureB());
+        if (a < 0 || b < 0) return;
+        if (b == g_ball.phys) std::swap(a, b);
+        if (a != g_ball.phys) return;
+        if (N[b].tag == "P1" || N[b].tag == "P2") {
+            c->SetFriction(0.24f);
+            c->SetRestitution(0.84f);
+        }
     }
-    if (b2Body *bd = N[g_ball.phys].body)
-        for (b2ContactEdge *e = bd->GetContactList(); e; e = e->next) { e->contact->ResetFriction(); e->contact->ResetRestitution(); }
-}
+} ballContacts;
+
+// Three lead times, with decaying goal rewards and occasional exploration.
+#ifdef SOCCER_VITA
+static const char *profilePath = "ux0:data/SOCP00001-ai.bin";
+#else
+static const char *profilePath = "SOCP00001-ai.bin";
+#endif
+struct Tactics {
+    unsigned char version = 1, rounds = 0, choice = 0, value[3] = {128,128,128};
+    void load() {
+        FILE *f = fopen(profilePath, "rb");
+        if (!f) return;
+        Tactics tmp;
+        if (fread(&tmp, sizeof tmp, 1, f) == 1 && tmp.version == 1 && tmp.choice < 3)
+            *this = tmp;
+        fclose(f);
+    }
+    void learn(bool scored) {
+        value[choice] = (7 * value[choice] + (scored ? 255 : 0) + 4) / 8;
+        ++rounds;
+        choice = rounds % 7 == 0 ? (rounds / 7) % 3 :
+            std::max_element(value, value + 3) - value;
+        FILE *f = fopen(profilePath, "wb");
+        if (f) {
+            bool ok = fwrite(this, sizeof *this, 1, f) == 1;
+            if (fclose(f) == 0 && ok) return;
+        }
+        plat_log("Nightmare progress is in memory only");
+    }
+} tactics;
 
 // ----- GoalParent.cs
 static void doGoal(int gi) {
@@ -721,6 +761,7 @@ static void doGoal(int gi) {
     bool isP1G = gi == 0; // Goal1 is P1's goal
     if (isP1G) { PS("P2Score", P("P2Score") + 1); PS("P1Starts", 1); }
     else { PS("P1Score", P("P1Score") + 1); PS("P1Starts", 0); }
+    if (g_pl[0].isAI && P("AIGod") == 2) tactics.learn(!isP1G);
     int txt = g_goalText[gi];
     setActive(txt, true); startAnim(find("Goal", txt));
     updateScore();
@@ -754,10 +795,9 @@ static void onCollision(int recv, int kind, int otherT, int otherCol) {
             BallState &b = g_ball;
             if (kind == 0) {
                 if (g_timeScale != 0.1f && N[b.phys].body) AM_PlayBallSound(N[b.phys].body->GetLinearVelocity().LengthSquared());
-                if (otag == "P1") { PS("P1Last", 1); b.touchingP1 = true; setBallMaterial(0.4f, 0); }
-                else if (otag == "P2") { PS("P1Last", 0); b.touchingP2 = true; setBallMaterial(0.4f, 0); }
-                else if (otag == "Ground") { b.grounded = true; setBallMaterial(b.normalFric, b.normalBounce); }
-                else setBallMaterial(b.normalFric, b.normalBounce);
+                if (otag == "P1") { PS("P1Last", 1); b.touchingP1 = true; }
+                else if (otag == "P2") { PS("P1Last", 0); b.touchingP2 = true; }
+                else if (otag == "Ground") b.grounded = true;
             } else if (kind == 2) {
                 if (otag == "P1") b.touchingP1 = false;
                 else if (otag == "P2") b.touchingP2 = false;
@@ -825,6 +865,7 @@ static void sceneStartMain() {
     g_timers.clear(); g_prevPairs.clear();
     if (g_world) { delete g_world; g_world = nullptr; }
     g_world = new b2World(b2Vec2(0, -20));
+    g_world->SetContactListener(&ballContacts);
     g_world->SetContactFilter(&g_filter);
     b2BodyDef gd; g_ground = g_world->CreateBody(&gd);
     g_goalOver[0] = g_goalOver[1] = false;
@@ -1154,7 +1195,7 @@ static void renderMenu() {
         drawSpriteM(trs(btns[k].x, btns[k].y, 0, 1, 1), g_spriteByName[sel ? btns[k].down : btns[k].up], s, s, 1, 1, 1, 1, 0, gy, gppu);
     }
     {
-        TextC lv = { 4, 2.8f, 2.8f, 1, 1, 1, 1, 1, 0, 0, 0, P("AIGod") ? "CPU: ^Cffd84aFFGODLIKE" : "CPU: NORMAL" };
+        TextC lv = { 4, 2.8f, 2.8f, 1, 1, 1, 1, 1, 0, 0, 0, P("AIGod") == 2 ? "CPU: ^Cff4545FFNIGHTMARE" : P("AIGod") ? "CPU: ^Cffd84aFFGODLIKE" : "CPU: NORMAL" };
         drawText(trs(-2.3f, 3.85f, 0, 1, 1), lv, 1, 0, gy, gppu);
     }
     TextC tx = { 7, 3.2f, 3.2f, 1, 1, 1, 1, 1, 0.02f, 0, 0, "^Cff6c50FFP1 (LEFT): UP   ^C75bff0FFP2 (RIGHT): TRIANGLE   ^CFFFFFFFFSQUARE: CPU LEVEL" };
@@ -1195,11 +1236,55 @@ static void godAI(Player &pl) {
     } else if (pl.aiHold > 0 || !pl.released) { releaseKey(pl); pl.aiHold = 0; }
 }
 
+// Simulate a short free flight using the active ball's gravity and drag.
+static void nightmareAI(Player &pl) {
+    b2Body *ball = g_ball.phys < 0 ? nullptr : N[g_ball.phys].body;
+    if (!ball || g_ball.kinematic || g_timeScale == 0.1f) {
+        releaseKey(pl);
+        pl.aiHold = pl.aiCool = 0;
+        return;
+    }
+    b2Body *body = N[pl.torso].body;
+    if (!body) return;
+    const int lead[] = {7, 4, 10};
+    b2Vec2 pos = ball->GetPosition(), v = ball->GetLinearVelocity();
+    b2Vec2 target = body->GetPosition();
+    bool strike = false;
+    for (int i = 0; i <= lead[tactics.choice] + (pl.isG ? 4 : 0); ++i) {
+        b2Vec2 d = pos - target;
+        if (d.x > -1.24f && d.x < 0.34f && d.y > -1.5f && d.y < 1.65f &&
+            (!pl.isG || d.y > -0.5f || d.x > -0.8f)) strike = true;
+        v += (g_fixedDT * ball->GetGravityScale()) * g_world->GetGravity();
+        v *= 1.f / (1.f + g_fixedDT * ball->GetLinearDamping());
+        pos += g_fixedDT * v;
+        target += g_fixedDT * body->GetLinearVelocity();
+    }
+    // Nightmare can steer and regain balance. Limit acceleration so hits
+    // still knock players over, and leave the ball entirely to Box2D.
+    float home = pl.isG ? 3.55f : std::max(-3.2f, std::min(2.6f, pos.x + 0.62f));
+    float speed = std::clamp(7.f * (home - body->GetPosition().x), -6.f, 6.f);
+    float accel = std::clamp(12.f * (speed - body->GetLinearVelocity().x), -38.f, 38.f);
+    body->ApplyForceToCenter(b2Vec2(body->GetMass() * accel, 0), true);
+    float angle = remainderf(body->GetAngle(), 2 * 3.14159265f);
+    body->ApplyTorque(body->GetInertia() * (-90.f * angle - 14.f * body->GetAngularVelocity()), true);
+    float dx = pos.x - target.x;
+    float tilt = sinf(body->GetAngle());
+    bool chase = !pl.isG && pl.grounded && pos.y > target.y + 0.6f &&
+        ((dx < -1 && tilt > -0.12f) || (dx > 0.45f && tilt < 0));
+    bool block = pl.isG && v.x > 0 && dx > -1.2f && dx < 1.2f && pos.y > target.y;
+    if (pl.aiCool > 0) { --pl.aiCool; releaseKey(pl); return; }
+    if (strike || block || chase || (pl.aiHold && pl.aiHold < 3)) {
+        pressKey(pl);
+        if (++pl.aiHold >= 5) { pl.aiHold = 0; pl.aiCool = 2; }
+    } else { releaseKey(pl); pl.aiHold = 0; }
+}
+
 static void fixedUpdateMain() {
     // InputReceiver.FixedUpdate (AI)
     Player &p2 = g_pl[0], &p2g = g_pl[1];
     if (p2.isAI && P("P2Ready") == 1) {
-        if (P("AIGod") == 1) { godAI(p2); godAI(p2g); }
+        if (P("AIGod") == 2) { nightmareAI(p2); nightmareAI(p2g); }
+        else if (P("AIGod") == 1) { godAI(p2); godAI(p2g); }
         else {
             if ((p2.aiTriggered || p2g.aiTriggered || rnd() < 0.02f) && rnd() < 0.4f) { pressKey(p2); pressKey(p2g); }
             else if (rnd() < 0.05f) { releaseKey(p2); releaseKey(p2g); }
@@ -1340,7 +1425,7 @@ static void updateMenu(float dt, uint32_t btns, const PTouch &touch) {
     if (s != before) AM_PlaySound(15);
     int activate = -1;
     if (pressed & (BTN_CROSS | BTN_START)) activate = s;
-    if (pressed & BTN_SQUARE) { PS("AIGod", P("AIGod") ? 0 : 1); AM_PlaySound(16); }
+    if (pressed & BTN_SQUARE) { PS("AIGod", (P("AIGod") + 1) % 3); AM_PlaySound(16); }
     static int prevTouch = 0;
     if (touch.count > 0 && prevTouch == 0) {
         float gppu = (SCREEN_H * 0.5f) / 4.88f;
@@ -1364,6 +1449,7 @@ static void updateMenu(float dt, uint32_t btns, const PTouch &touch) {
 // ---------------------------------------------------------------- public API
 bool game_init() {
     if (!loadData()) { plat_log("data load failed"); return false; }
+    tactics.load();
     AM_init();
     audio_set_master(1, 1);
     // AudioManager.Awake: title jingle + music after 1.2s
