@@ -1,3 +1,5 @@
+#include "internal.h"
+#include <psp2/system_param.h>
 // PS Vita platform layer: vita2d rendering, SceCtrl/SceTouch input, SceAudio output.
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
@@ -79,8 +81,22 @@ void plat_draw_quad(int tex, const PVtx *v, float r, float g, float b, float a) 
     vita2d_draw_array_textured(t, SCE_GXM_PRIMITIVE_TRIANGLES, vt, 6, col(r, g, b, a));
 }
 
+static vita2d_color_vertex *snowBatch=nullptr;
+static int vertexCount;
+void beginSnowBatch(){
+    vertexCount=0;
+    snowBatch=(vita2d_color_vertex*)vita2d_pool_memalign(6*352*sizeof(vita2d_color_vertex),4);
+}
+void endSnowBatch(){
+    if(snowBatch && vertexCount)vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES,snowBatch,vertexCount);
+    snowBatch=nullptr;
+}
 void plat_draw_rect(float x, float y, float w, float h, float r, float g, float b, float a) {
-    vita2d_draw_rectangle(x, y, w, h, col(r, g, b, a));
+    unsigned c=col(r,g,b,a);
+    if(snowBatch && vertexCount<352*6){
+        vita2d_color_vertex v[]={{x,y,.5f,c},{x+w,y,.5f,c},{x,y+h,.5f,c},{x+w,y+h,.5f,c}};
+        for(int i:{0,1,2,2,1,3})snowBatch[vertexCount++]=v[i];
+    }else vita2d_draw_rectangle(x,y,w,h,c);
 }
 
 void plat_end_frame() {
@@ -97,8 +113,8 @@ uint32_t plat_buttons() {
     if (pad.buttons & SCE_CTRL_LEFT) b |= BTN_LEFT;
     if (pad.buttons & SCE_CTRL_RIGHT) b |= BTN_RIGHT;
     if (pad.buttons & SCE_CTRL_TRIANGLE) b |= BTN_TRIANGLE;
-    if (pad.buttons & SCE_CTRL_CROSS) b |= BTN_CROSS;
-    if (pad.buttons & SCE_CTRL_CIRCLE) b |= BTN_CIRCLE;
+    if (pad.buttons & SCE_CTRL_CROSS) b |= season.circle?BTN_CIRCLE:BTN_CROSS;
+    if (pad.buttons & SCE_CTRL_CIRCLE) b |= season.circle?BTN_CROSS:BTN_CIRCLE;
     if (pad.buttons & SCE_CTRL_SQUARE) b |= BTN_SQUARE;
     if (pad.buttons & SCE_CTRL_START) b |= BTN_START;
     if (pad.buttons & SCE_CTRL_SELECT) b |= BTN_SELECT;
@@ -137,6 +153,11 @@ static int audio_thread(SceSize, void *) {
 }
 
 int main() {
+    SceAppUtilInitParam init{}; SceAppUtilBootParam boot{};
+    sceAppUtilInit(&init,&boot);
+    int enter=SCE_SYSTEM_PARAM_ENTER_BUTTON_CROSS;
+    sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_ENTER_BUTTON,&enter);
+    season.circle=enter==SCE_SYSTEM_PARAM_ENTER_BUTTON_CIRCLE;
     scePowerSetArmClockFrequency(444);
     scePowerSetBusClockFrequency(222);
     scePowerSetGpuClockFrequency(222);
@@ -168,9 +189,15 @@ int main() {
     if (th >= 0) sceKernelStartThread(th, 0, NULL);
 
     double last = plat_time();
+    sceRtcGetCurrentTick(&tick);
     while (1) {
         double now = plat_time();
         float dt = (float)(now - last); last = now;
+        SceRtcTick wall{};
+        if(sceRtcGetCurrentTick(&wall)>=0){
+            if(wall.tick-tick.tick>300000)dt=1;
+            tick=wall;
+        }
         PTouch t; plat_touch(&t);
         game_frame(dt, plat_buttons(), t);
         game_render();

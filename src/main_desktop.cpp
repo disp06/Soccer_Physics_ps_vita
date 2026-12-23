@@ -19,7 +19,7 @@ struct Tex { int w, h; std::vector<uint8_t> px; };
 static std::vector<Tex> g_tex;
 static std::vector<float> fb(SCREEN_W * SCREEN_H * 3);
 static double g_t = 0;
-static uint32_t g_btn = 0;
+static uint32_t desktopButtons = 0;
 static std::string g_frameName;
 static PTouch g_touch = {};
 
@@ -73,16 +73,18 @@ void plat_end_frame() {
     stbi_write_png(g_frameName.c_str(), SCREEN_W, SCREEN_H, 3, out.data(), SCREEN_W * 3);
     g_frameName.clear();
 }
-uint32_t plat_buttons() { return g_btn; }
+uint32_t plat_buttons() { return desktopButtons; }
 void plat_touch(PTouch *t) { *t = g_touch; }
 double plat_time() { return g_t; }
 
 // script: lines "time buttons" (buttons as names joined by +), "shot time file"
+#include "../tests/league.h"
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s datadir script [seed]\n", argv[0]); return 1; }
     g_dir = argv[1]; if (g_dir.back() != '/') g_dir += '/';
     game_seed(argc > 3 ? atoi(argv[3]) : 1234);
     if (!game_init()) return 2;
+    if(!strcmp(argv[2],"--league"))return league(argc>3?atoi(argv[3]):10);
     if (getenv("DBGT")) { extern void game_debug_text(); g_frameName = "test/t.png"; game_debug_text(); return 0; }
     struct Ev { double t; int kind; uint32_t btn; std::string file; };
     std::vector<Ev> ev;
@@ -109,12 +111,12 @@ int main(int argc, char **argv) {
     for (int frame = 0; g_t < end; frame++) {
         bool shot = false;
         while (ei < ev.size() && ev[ei].t <= g_t) {
-            if (ev[ei].kind == 0) g_btn = ev[ei].btn;
+            if (ev[ei].kind == 0) desktopButtons = ev[ei].btn;
             else if (ev[ei].kind == 1) { g_frameName = ev[ei].file; shot = true; }
             else { game_debug(dbg, sizeof dbg); printf("t=%.2f %s\n", g_t, dbg); }
             ei++;
         }
-        game_frame(dt, g_btn, g_touch);
+        game_frame(dt, desktopButtons, g_touch);
         if (getenv("AUDIO_WAV")) { static FILE *wf = fopen(getenv("AUDIO_WAV"), "wb"); int16_t buf[800 * 2]; audio_mix(buf, 800); fwrite(buf, 2, 1600, wf); fflush(wf); }
         if (shot) game_render();
         g_t += dt;

@@ -1,0 +1,10 @@
+shot 0.1 screenshots/menu.png
+0.2 select
+shot 0.3 screenshots/settings.png
+0.4 none
+0.5 circle
+0.6 none
+0.7 cross
+1 up+tri
+shot 23 screenshots/match.png
+end 24

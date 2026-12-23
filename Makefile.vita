@@ -4,20 +4,20 @@ CXX = $(PREFIX)-g++
 CC = $(PREFIX)-gcc
 B2 = third/box2d
 
-SRC = src/game.cpp src/audio.cpp src/main_vita.cpp
+SRC = src/game.cpp src/match.cpp src/ai.cpp src/menu.cpp src/render.cpp src/snow.cpp src/audio.cpp src/main_vita.cpp src/update.cpp src/install.cpp
 B2SRC = $(wildcard $(B2)/src/collision/*.cpp $(B2)/src/common/*.cpp $(B2)/src/dynamics/*.cpp $(B2)/src/rope/*.cpp)
 INC = -Isrc -I$(B2)/include -I$(B2)/src -Ithird/stb
 FLAGS = -DSOCCER_VITA -O2 -Wl,-q -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -ffast-math -fno-strict-aliasing
-OBJ = $(patsubst %.cpp,build_v/%.o,$(SRC) $(B2SRC)) build_v/stb_impl.o build_v/stb_vorbis.o
-LIBS = -lvita2d -lSceGxm_stub -lSceDisplay_stub -lSceSysmodule_stub -lSceCtrl_stub -lSceTouch_stub \
-       -lSceAudio_stub -lScePower_stub -lSceCommonDialog_stub -lSceAppUtil_stub -lSceAppMgr_stub -lSceRtc_stub -lstdc++ -lm -lc
+OBJ = build_v/unzip.o build_v/ioapi.o build_v/cJSON.o $(patsubst %.cpp,build_v/%.o,$(SRC) $(B2SRC)) build_v/stb_impl.o build_v/stb_vorbis.o
+LIBS = -lcurl -lzstd -lz -lmbedtls -lmbedx509 -lmbedcrypto -lSceNet_stub -lSceNetCtl_stub -lScePromoterUtil_stub_weak -lvita2d -lSceGxm_stub -lSceDisplay_stub -lSceSysmodule_stub -lSceCtrl_stub -lSceTouch_stub \
+       -lSceAudio_stub -lScePower_stub -lSceCommonDialog_stub -lSceAppUtil_stub -lSceAppMgr_stub -lSceRtc_stub -lstdc++ -lpthread -lm -lc
 
 all: SoccerPhysics.vpk
 
 soccer.elf: $(OBJ)
 	$(CXX) $(FLAGS) -o $@ $^ $(LIBS)
 build_v/%.o: %.cpp
-	@mkdir -p $(dir $@); $(CXX) $(FLAGS) -std=gnu++17 $(INC) -c $< -o $@
+	@mkdir -p $(dir $@); $(CXX) $(FLAGS) -MMD -MP -std=gnu++17 $(INC) -c $< -o $@
 build_v/stb_impl.o: src/stb_impl.c
 	@mkdir -p build_v; $(CC) $(FLAGS) $(INC) -c $< -o $@
 build_v/stb_vorbis.o: third/stb/stb_vorbis.c
@@ -26,12 +26,19 @@ eboot.bin: soccer.elf
 	$(VITASDK)/bin/vita-elf-create soccer.elf soccer.velf
 	$(VITASDK)/bin/vita-make-fself -s soccer.velf eboot.bin
 param.sfo: Makefile.vita
-	$(VITASDK)/bin/vita-mksfoex -s TITLE_ID=SOCP00001 -s APP_VER=01.02 -d ATTRIBUTE2=12 "Soccer Physics" param.sfo
+	$(VITASDK)/bin/vita-mksfoex -s TITLE_ID=SOCP00001 -s APP_VER=01.04 -d ATTRIBUTE2=12 "Soccer Physics" param.sfo
 DATA = $(wildcard soccerphydata/*)
-SoccerPhysics.vpk: eboot.bin param.sfo $(DATA) $(shell find sce_sys -type f)
+SoccerPhysics.vpk: eboot.bin param.sfo cacert.pem $(DATA) $(shell find sce_sys -type f)
 	@test -f soccerphydata/scene.txt -a -f soccerphydata/music1.ogg -a -f soccerphydata/atlas0.png
-	$(VITASDK)/bin/vita-pack-vpk -s param.sfo -b eboot.bin \
+	$(VITASDK)/bin/vita-pack-vpk -s param.sfo -b eboot.bin -a cacert.pem=cacert.pem \
 	  -a sce_sys/icon0.png=sce_sys/icon0.png \
 	  -a sce_sys/livearea/contents/bg.png=sce_sys/livearea/contents/bg.png \
 	  -a sce_sys/livearea/contents/startup.png=sce_sys/livearea/contents/startup.png \
 	  -a sce_sys/livearea/contents/template.xml=sce_sys/livearea/contents/template.xml $(foreach f,$(DATA),-a $(f)=$(f)) $@
+
+build_v/cJSON.o: src/cJSON.c
+	@mkdir -p build_v; $(CC) $(FLAGS) $(INC) -c $< -o $@
+
+build_v/%.o: src/minizip/%.c
+	@mkdir -p build_v; $(CC) $(FLAGS) -DNOUNCRYPT -DUSE_FILE32API $(INC) -c $< -o $@
+-include $(OBJ:.o=.d)

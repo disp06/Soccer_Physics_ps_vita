@@ -1,0 +1,19 @@
+0.1 down
+0.2 none
+0.3 cross
+0.4 none
+0.5 up
+0.6 none
+0.7 square
+0.8 none
+0.9 square
+1 none
+1.1 cross
+1.2 none
+1.4 up
+1.7 none
+log 20
+log 80
+log 170
+shot 171 endless.png
+end 172

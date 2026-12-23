@@ -1,3 +1,16 @@
+## 1.04 Christmas test
+
+- Scaled both jump controls to 55% and added independent GK touch buttons.
+- Scaled the series banner to 70% and anchored it two pixels from the top.
+
+## 1.03 Christmas test
+
+- Added persistent pitch snow, blizzards, drifts, slipping and softer snow rebounds.
+- Added keeper-only controls, series, first-launch hint, Nightmare streaks and wake pause.
+- Reduced Nightmare lookahead, removed assisted balance and versioned the learner file.
+- Split the game core and added a seeded desktop league.
+- Added a resumable GitHub updater with release SHA-256 checks and experimental package installation.
+
 # Soccer Physics for PS Vita
 
 ## 1.02 — Test build
